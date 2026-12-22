@@ -1,0 +1,102 @@
+thresholds:
+  instant: 9
+  digest: 7
+
+notifiers:
+  active:
+    - console   # Later swap/add: telegram, discord, 
+    - email
+
+sources:
+  hackernews:
+    enabled: true
+    min_points: 100
+    lookback_hours: 24
+    max_results: 50
+
+  arxiv:
+    enabled: true
+    feeds:
+      - name: arxiv_cs.AI
+        url: https://export.arxiv.org/rss/cs.AI
+      - name: arxiv_cs.CR
+        url: https://export.arxiv.org/rss/cs.CR
+      - name: arxiv_eess.SY
+        url: https://export.arxiv.org/rss/eess.SY
+
+  rss:
+    enabled: true
+    feeds:
+      - name: rss_cloudflare
+        url: https://blog.cloudflare.com/rss/
+
+filtering:
+  # Hard negative blocklist (case-insensitive substring match on title + raw_text)
+  blocklist:
+    - "series a"
+    - "series b"
+    - "seed round"
+    - "raises $"
+    - "we're hiring"
+    - "is hiring"
+    - "job opening"
+    - "sponsored"
+    - "webinar"
+    - "battery" 
+    - "power grid" 
+    - "heat-pump"
+    - "solar" 
+    - "hydrogen"
+
+  # Grouped positive allowlist (must match at least 1 term to survive Stage 1)
+  allowlist:
+    systems_hft:
+      - "c++"
+      - "rust"
+      - "low-latency"
+      - "low latency"
+      - "lock-free"
+      - "kernel"
+      - "ebpf"
+      - "io_uring"
+      - "simd"
+      - "allocator"
+      - "hft"
+      - "cache"
+    ai_infra:
+      - "inference"
+      - "quantization"
+      - "vllm"
+      - "llama.cpp"
+      - "gguf"
+      - "speculative decoding"
+      - "kv cache"
+      - "ai agent"
+      - "coding agent"
+      - "on-device"
+      - "transformer"
+      - "cuda"
+      - "flash attention"
+    cybersecurity:
+      - "cve-"
+      - "vulnerability"
+      - "exploit"
+      - "sandbox"
+      - "siem"
+      - "wazuh"
+      - "zero-day"
+      - "0-day"
+      - "rce"
+      - "privilege escalation"
+      - "security operations center"
+    build_proof:
+      - "github.com"
+      - "benchmark"
+      - "open-weight"
+      - "open source"
+
+
+scoring:
+  model: gemini-3.5-flash-lite
+  max_items_per_run: 10   # Raise to 40+ once you're happy with the rubric
+  sleep_seconds: 1.0      # Gentle pacing for free-tier rate limits
