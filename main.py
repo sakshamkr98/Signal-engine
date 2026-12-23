@@ -8,8 +8,8 @@ from models import Signal
 from notifiers.base import BaseNotifier
 from notifiers.console import ConsoleNotifier
 from engine.scorer import score_signals
-from db.supabase_client import get_client, get_seen_urls, upsert_signals
 from notifiers.email_notifier import EmailNotifier
+from db.supabase_client import get_client, get_recent_feedback, get_seen_urls, upsert_signals
 
 def load_config(path: str = "config.yaml") -> dict:
     with open(path, "r", encoding="utf-8") as f:
@@ -83,6 +83,12 @@ def main() -> None:
     )
     print(f"   {len(survivors)} / {len(raw_signals)} survived Stage 1.")
 
+    feedback_examples = get_recent_feedback(db_client, limit_per_vote=5)
+    print(
+        f"   Loaded feedback calibration "
+        f"({len(feedback_examples['useful'])} useful, {len(feedback_examples['noise'])} noise)."
+    )
+    
     print("3. Running Stage 2 Gemini Flash scoring...")
     scoring_cfg = config.get("scoring", {})
     scored = score_signals(

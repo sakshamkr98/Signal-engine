@@ -74,13 +74,41 @@ GEMINI_RESPONSE_SCHEMA = {
     ],
 }
 
+def _build_few_shot_block(feedback_examples: dict[str, list[dict]] | None) -> str:
+    if not feedback_examples:
+        return ""
+
+    useful = feedback_examples.get("useful", [])
+    noise = feedback_examples.get("noise", [])
+    if not useful and not noise:
+        return ""
+
+    lines = ["\n\nUSER CALIBRATION EXAMPLES (align your scoring with these past votes):"]
+    if useful:
+        lines.append("Items the user marked USEFUL (score similar items higher, 8-10):")
+        for item in useful:
+            lines.append(
+                f"- [{item.get('source')}] {item.get('title')} "
+                f"(was {item.get('score')}/10) — {item.get('one_line_takeaway', '')}"
+            )
+    if noise:
+        lines.append("Items the user marked NOISE (score similar items lower, 0-5):")
+        for item in noise:
+            lines.append(
+                f"- [{item.get('source')}] {item.get('title')} "
+                f"(was {item.get('score')}/10) — {item.get('one_line_takeaway', '')}"
+            )
+    return "\n".join(lines)
 
 def score_signals(
     signals: list[Signal],
     model: str = "gemini-3.5-flash-lite",
     max_items: int = 10,
     sleep_seconds: float = 1.0,
+    feedback_examples: dict[str, list[dict]] | None = None,
+
 ) -> list[Signal]:
+    system_prompt = SYSTEM_PROMPT + _build_few_shot_block(feedback_examples)
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY is missing. Add it to your .env file.")
@@ -107,7 +135,7 @@ def score_signals(
         )
 
         payload = {
-            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
                 "temperature": 0.1,
