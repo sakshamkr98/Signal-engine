@@ -1,102 +1,141 @@
+sources:
+  hackernews:
+    enabled: true
+    max_items: 40
+    min_points: 100
+
+  rss_feeds:
+    - name: huggingface
+      url: https://huggingface.co/blog/feed.xml
+      enabled: true
+    - name: openai_blog
+      url: https://openai.com/news/rss.xml
+      enabled: true
+    - name: google_ai
+      url: https://blog.google/innovation-and-ai/technology/ai/rss/
+      enabled: true
+    - name: simon_willison
+      url: https://simonwillison.net/atom/everything/
+      enabled: true
+    - name: latent_space
+      url: https://www.latent.space/feed
+      enabled: true
+    - name: arxiv_cs.AI
+      url: https://rss.arxiv.org/rss/cs.AI
+      enabled: true
+
+filtering:
+# High-signal AI sources that skip the keyword allowlist
+  # (still deduplicated and checked against blocklist)
+  trusted_sources:
+    - huggingface
+    - openai_blog
+    - google_ai
+    - simon_willison
+    - latent_space
+
+  # Must match at least ONE of these real AI topic groups to pass Stage 1
+  allowlist:
+    ai_inference_systems:
+      - vllm
+      - sglang
+      - llama.cpp
+      - kv cache
+      - quantization
+      - fp4
+      - fp8
+      - speculative decoding
+      - cuda
+      - triton
+      - onnx
+      - tensorrt
+      - flashattention
+      - prompt caching
+    ai_dev_tools_agents:
+      - mcp
+      - model context protocol
+      - coding agent
+      - agentic
+      - agent harness
+      - langgraph
+      - pydantic ai
+      - adk
+      - smolagents
+      - mastra
+      - evals
+      - context engineering
+      - tool use
+      - function calling
+      - rag
+    model_drops:
+      - open weights
+      - open-weight
+      - fine-tuning
+      - rlhf
+      - grpo
+      - dpo
+      - reasoning model
+      - distillation
+
+  # Does NOT pass an item alone — adds +1 priority boost inside its source
+  build_proof:
+    - github.com
+    - huggingface.co
+    - arxiv.org/abs
+    - release
+    - sdk
+    - benchmark
+
+  blocklist:
+    - lawsuit
+    - regulation
+    - policy
+    - senate
+    - congress
+    - copyright
+    - ethics
+    - medical
+    - clinical
+    - patient
+    - diagnosis
+    - battery
+    - power grid
+    - climate
+    - stock
+    - valuation
+    - funding round
+    - series a
+    - series b
+    - podcast
+    - webinar
+    - hiring
+    - salary
+    - crypto
+    - blockchain
+    - nft
+    - defi
+
+  # Prevents any single noisy feed from monopolizing your Stage 2 budget
+  per_source_cap:
+    hackernews: 3
+    huggingface: 2
+    openai_blog: 2
+    google_ai: 2
+    simon_willison: 2
+    latent_space: 2
+    arxiv_cs.AI: 2
+    default: 2
+
+scoring:
+  model: gemini-3.5-flash-lite
+  max_items_per_run: 14
+  sleep_seconds: 4.0
+
 thresholds:
   instant: 9
   digest: 7
 
 notifiers:
   active:
-    - console   # Later swap/add: telegram, discord, 
+    - console
     - email
-
-sources:
-  hackernews:
-    enabled: true
-    min_points: 100
-    lookback_hours: 24
-    max_results: 50
-
-  arxiv:
-    enabled: true
-    feeds:
-      - name: arxiv_cs.AI
-        url: https://export.arxiv.org/rss/cs.AI
-      - name: arxiv_cs.CR
-        url: https://export.arxiv.org/rss/cs.CR
-      - name: arxiv_eess.SY
-        url: https://export.arxiv.org/rss/eess.SY
-
-  rss:
-    enabled: true
-    feeds:
-      - name: rss_cloudflare
-        url: https://blog.cloudflare.com/rss/
-
-filtering:
-  # Hard negative blocklist (case-insensitive substring match on title + raw_text)
-  blocklist:
-    - "series a"
-    - "series b"
-    - "seed round"
-    - "raises $"
-    - "we're hiring"
-    - "is hiring"
-    - "job opening"
-    - "sponsored"
-    - "webinar"
-    - "battery" 
-    - "power grid" 
-    - "heat-pump"
-    - "solar" 
-    - "hydrogen"
-
-  # Grouped positive allowlist (must match at least 1 term to survive Stage 1)
-  allowlist:
-    systems_hft:
-      - "c++"
-      - "rust"
-      - "low-latency"
-      - "low latency"
-      - "lock-free"
-      - "kernel"
-      - "ebpf"
-      - "io_uring"
-      - "simd"
-      - "allocator"
-      - "hft"
-      - "cache"
-    ai_infra:
-      - "inference"
-      - "quantization"
-      - "vllm"
-      - "llama.cpp"
-      - "gguf"
-      - "speculative decoding"
-      - "kv cache"
-      - "ai agent"
-      - "coding agent"
-      - "on-device"
-      - "transformer"
-      - "cuda"
-      - "flash attention"
-    cybersecurity:
-      - "cve-"
-      - "vulnerability"
-      - "exploit"
-      - "sandbox"
-      - "siem"
-      - "wazuh"
-      - "zero-day"
-      - "0-day"
-      - "rce"
-      - "privilege escalation"
-      - "security operations center"
-    build_proof:
-      - "github.com"
-      - "benchmark"
-      - "open-weight"
-      - "open source"
-
-
-scoring:
-  model: gemini-3.5-flash-lite
-  max_items_per_run: 10   # Raise to 40+ once you're happy with the rubric
-  sleep_seconds: 1.0      # Gentle pacing for free-tier rate limits

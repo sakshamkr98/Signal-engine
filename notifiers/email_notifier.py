@@ -36,13 +36,17 @@ class EmailNotifier(BaseNotifier):
             top_title = top_title[:52].rstrip() + "..."
         return f"Signal Brief ({date_str}) — {top_title}"
 
+    
+
     def _format_source(self, source: str) -> str:
         mapping = {
             "hackernews": "Hacker News",
-            "arxiv_cs.AI": "arXiv · cs.AI",
-            "arxiv_cs.CR": "arXiv · cs.CR",
-            "arxiv_eess.SY": "arXiv · eess.SY",
-            "rss_cloudflare": "Cloudflare Blog",
+            "huggingface": "Hugging Face",
+            "openai_blog": "OpenAI News",
+            "google_ai": "Google AI",
+            "simon_willison": "Simon Willison",
+            "latent_space": "Latent Space",
+            "arxiv_cs.AI": "arXiv cs.AI",
         }
         return mapping.get(source, source.replace("_", " ").title())
 

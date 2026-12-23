@@ -3,13 +3,14 @@ import yaml
 from collectors.arxiv import fetch_arxiv
 from collectors.hackernews import fetch_hackernews
 from collectors.rss import fetch_rss
+from db.supabase_client import get_client, get_recent_feedback, get_seen_urls, upsert_signals
 from engine.filter import filter_signals
+from engine.scorer import score_signals
 from models import Signal
 from notifiers.base import BaseNotifier
 from notifiers.console import ConsoleNotifier
-from engine.scorer import score_signals
 from notifiers.email_notifier import EmailNotifier
-from db.supabase_client import get_client, get_recent_feedback, get_seen_urls, upsert_signals
+
 
 def load_config(path: str = "config.yaml") -> dict:
     with open(path, "r", encoding="utf-8") as f:
@@ -43,17 +44,19 @@ def collect_all(config: dict) -> list[Signal]:
             fetch_hackernews(
                 min_points=hn_cfg.get("min_points", 100),
                 lookback_hours=hn_cfg.get("lookback_hours", 24),
-                max_results=hn_cfg.get("max_results", 50),
+                max_results=hn_cfg.get("max_items", 40),
             )
         )
+
+    # Support both old `sources.rss.feeds` and new `sources.rss_feeds`
+    rss_feeds = sources.get("rss_feeds") or sources.get("rss", {}).get("feeds", [])
+    enabled_rss = [f for f in rss_feeds if f.get("enabled", True)]
+    if enabled_rss:
+        raw_signals.extend(fetch_rss(enabled_rss))
 
     arxiv_cfg = sources.get("arxiv", {})
     if arxiv_cfg.get("enabled"):
         raw_signals.extend(fetch_arxiv(arxiv_cfg.get("feeds", [])))
-
-    rss_cfg = sources.get("rss", {})
-    if rss_cfg.get("enabled"):
-        raw_signals.extend(fetch_rss(rss_cfg.get("feeds", [])))
 
     return raw_signals
 
@@ -79,7 +82,10 @@ def main() -> None:
         signals=raw_signals,
         blocklist=filtering_cfg.get("blocklist", []),
         allowlist=filtering_cfg.get("allowlist", {}),
+        trusted_sources=filtering_cfg.get("trusted_sources", []),
         seen_urls=seen_urls,
+        build_proof=filtering_cfg.get("build_proof", []),
+        per_source_cap=filtering_cfg.get("per_source_cap", {}),
     )
     print(f"   {len(survivors)} / {len(raw_signals)} survived Stage 1.")
 
@@ -88,14 +94,15 @@ def main() -> None:
         f"   Loaded feedback calibration "
         f"({len(feedback_examples['useful'])} useful, {len(feedback_examples['noise'])} noise)."
     )
-    
+
     print("3. Running Stage 2 Gemini Flash scoring...")
     scoring_cfg = config.get("scoring", {})
     scored = score_signals(
         signals=survivors,
         model=scoring_cfg.get("model", "gemini-3.5-flash-lite"),
-        max_items=scoring_cfg.get("max_items_per_run", 10),
-        sleep_seconds=scoring_cfg.get("sleep_seconds", 1.0),
+        max_items=scoring_cfg.get("max_items_per_run", 14),
+        sleep_seconds=scoring_cfg.get("sleep_seconds", 4.0),
+        feedback_examples=feedback_examples,
     )
 
     saved_count = upsert_signals(
@@ -125,6 +132,7 @@ def main() -> None:
             notifier.send(deliverables, channel_label=label)
     else:
         print("   No items met the digest threshold today. Skipping email.")
-        
+
+
 if __name__ == "__main__":
     main()

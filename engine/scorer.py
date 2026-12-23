@@ -18,32 +18,38 @@ class SignalScore(BaseModel):
     novelty: int = Field(..., ge=0, le=2)
     effort_to_value: int = Field(..., ge=0, le=1)
     score: int = Field(..., ge=0, le=10)
-    category: Literal["systems_hft", "ai_infra", "cybersecurity", "general_tech", "noise"]
+    category: Literal[
+        "model_release",
+        "ai_agents_tools",
+        "inference_systems",
+        "engineering_post",
+        "noise",
+    ]
     has_code: bool
     one_line_takeaway: str
     why_it_matters: str
 
 
-SYSTEM_PROMPT = """You are a strict technical signal filter for a CS undergraduate targeting AI Systems/Inference Engineering, Cybersecurity, and Low-Latency/HFT Systems.
+SYSTEM_PROMPT = """You are a strict technical signal filter for a software engineer focused exclusively on AI Engineering—keeping up daily with new model drops, coding agents, dev tools, and inference/serving systems.
 
 Score each candidate item strictly using this 10-point rubric:
 - relevance (0-4):
-  4 = Directly about C++/Rust low-latency systems, LLM inference/quantization/on-device agents, or practical cybersecurity/CVEs/sandboxing/SIEM.
-  2-3 = Adjacent engineering value (distributed systems, compilers, crypto, formal verification).
-  0-1 = Off-topic (bio/medical, power grids, generic business/policy, opinion drama, consumer news).
+  4 = Daily AI drops for developers: new frontier/open-weight model releases, coding agents/MCP/harnesses, LLM inference/serving optimizations (vLLM, SGLang, quantization, caching), or practical SDK/framework releases.
+  2-3 = Adjacent engineering value (evals, context engineering, fine-tuning recipes, synthetic data, RAG architecture).
+  0-1 = Pure academic theory, cybersecurity-only news, business/policy/ethics/lawsuits, consumer apps, or bio/medical/non-software AI.
 - actionability (0-3):
-  3 = Releases code, GitHub repo, open weights, or reproducible benchmark.
-  1-2 = Concrete architecture breakdown, postmortem, or CVE writeup.
-  0 = Pure news, announcement without details, or abstract theory.
+  3 = Ships usable code, GitHub repo, open weights, API/SDK release, or reproducible benchmark.
+  1-2 = Concrete engineering writeup, architecture teardown, or practical tutorial.
+  0 = Pure announcement/press release with no technical details.
 - novelty (0-2):
-  2 = New technique, major open-source release, or novel vulnerability class.
-  1 = Useful iteration or solid engineering lesson.
-  0 = Recycled news, minor wrapper, or hype.
+  2 = Major release, new paradigm/capability, or standout open-source tool.
+  1 = Useful iteration, performance boost, or solid lesson.
+  0 = Minor wrapper, recycled news, or hype.
 - effort_to_value (0-1):
-  1 = Can be studied, run, or prototyped on a standard laptop (no giant GPU cluster required).
-  0 = Requires enterprise cluster or purely theoretical.
+  1 = Can be tested, integrated, or learned from on a normal laptop or API free tier right now.
+  0 = Requires an enterprise GPU cluster or purely abstract.
 
-Set `score` to the exact sum of the four sub-scores. Be harsh—most items should score 4-7; only exceptional, buildable engineering releases earn 9-10."""
+Set `score` to the exact sum of the four sub-scores. Be harsh—most items should score 4-7; only exceptional, buildable AI engineering releases earn 9-10."""
 
 GEMINI_RESPONSE_SCHEMA = {
     "type": "OBJECT",
@@ -55,7 +61,13 @@ GEMINI_RESPONSE_SCHEMA = {
         "score": {"type": "INTEGER"},
         "category": {
             "type": "STRING",
-            "enum": ["systems_hft", "ai_infra", "cybersecurity", "general_tech", "noise"],
+            "enum": [
+                "model_release",
+                "ai_agents_tools",
+                "inference_systems",
+                "engineering_post",
+                "noise",
+            ],
         },
         "has_code": {"type": "BOOLEAN"},
         "one_line_takeaway": {"type": "STRING"},
@@ -73,6 +85,7 @@ GEMINI_RESPONSE_SCHEMA = {
         "why_it_matters",
     ],
 }
+
 
 def _build_few_shot_block(feedback_examples: dict[str, list[dict]] | None) -> str:
     if not feedback_examples:
@@ -100,15 +113,14 @@ def _build_few_shot_block(feedback_examples: dict[str, list[dict]] | None) -> st
             )
     return "\n".join(lines)
 
+
 def score_signals(
     signals: list[Signal],
     model: str = "gemini-3.5-flash-lite",
-    max_items: int = 10,
-    sleep_seconds: float = 1.0,
+    max_items: int = 14,
+    sleep_seconds: float = 4.0,
     feedback_examples: dict[str, list[dict]] | None = None,
-
 ) -> list[Signal]:
-    system_prompt = SYSTEM_PROMPT + _build_few_shot_block(feedback_examples)
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY is missing. Add it to your .env file.")
@@ -119,6 +131,7 @@ def score_signals(
         "Content-Type": "application/json",
     }
 
+    system_prompt = SYSTEM_PROMPT + _build_few_shot_block(feedback_examples)
     candidates = signals[:max_items]
     scored: list[Signal] = []
 
@@ -149,7 +162,7 @@ def score_signals(
             for attempt in range(3):
                 response = httpx.post(endpoint, headers=headers, json=payload, timeout=30)
                 if response.status_code in (429, 503) and attempt < 2:
-                    wait = 2.0 * (attempt + 1)  # 2s, then 4s
+                    wait = 2.0 * (attempt + 1)
                     time.sleep(wait)
                     continue
                 response.raise_for_status()
@@ -157,14 +170,14 @@ def score_signals(
 
             text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
             result = SignalScore.model_validate(json.loads(text))
-            
-            # Enforce exact arithmetic sum in Python
+
             computed_score = (
-                 result.relevance
-                 + result.actionability
-                 + result.novelty
-                 + result.effort_to_value
-                 )
+                result.relevance
+                + result.actionability
+                + result.novelty
+                + result.effort_to_value
+            )
+
             signal.score = computed_score
             signal.category = result.category
             signal.has_code = result.has_code
